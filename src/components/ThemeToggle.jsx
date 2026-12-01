@@ -1,37 +1,23 @@
 
-import { useState } from "react";
-import { Sun, Moon } from "lucide-react";
+import { useEffect, useState } from "react";
 
-function ThemeToggle() {
-  const [isDark, setIsDark] = useState(
-    document.documentElement.classList.contains("dark")
+export default function ThemeToggle() {
+  const [dark, setDark] = useState(
+    () => localStorage.getItem("theme") === "dark"
   );
 
-  const toggleTheme = () => {
-    const nextTheme = !isDark;
-
-    setIsDark(nextTheme);
-
-    if (nextTheme) {
-      document.documentElement.classList.add("dark");
-      localStorage.setItem("theme", "dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-      localStorage.setItem("theme", "light");
-    }
-  };
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    localStorage.setItem("theme", dark ? "dark" : "light");
+  }, [dark]);
 
   return (
     <button
-      type="button"
-      onClick={toggleTheme}
-      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      className="flex h-10 w-10 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-700 shadow-sm transition hover:bg-green-50 hover:text-green-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 dark:hover:text-green-400"
+      onClick={() => setDark((previous) => !previous)}
+      className="rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+      aria-label="Toggle theme"
     >
-      {isDark ? <Sun size={19} /> : <Moon size={19} />}
+      {dark ? "☀ Light" : "☾ Dark"}
     </button>
   );
 }
-
-export default ThemeToggle;

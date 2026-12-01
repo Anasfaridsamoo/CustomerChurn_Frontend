@@ -1,222 +1,390 @@
-import { LayoutDashboard, Users, TrendingUp, Settings, LogOut } from "lucide-react";
+
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
-import api, { clearAuth } from "../services/api";
+  Users,
+  Activity,
+  AlertTriangle,
+  TrendingUp,
+  ArrowRight,
+  RefreshCw,
+} from "lucide-react";
+import { getAllCustomers, logout } from "../services/api";
 import ThemeToggle from "../components/ThemeToggle";
-import {
-  predictions,
-  monthlyChurn,
-  riskCounts,
-  riskColors,
-} from "../data/samplePredictions";
 
-const total = predictions.length;
-const highRisk = predictions.filter((p) => p.riskLevel === "HIGH").length;
-const likelyToChurn = predictions.filter((p) => p.churnProbability >= 0.5).length;
-const churnPercent = (likelyToChurn / total) * 100;
-
-const topAtRisk = [...predictions]
-  .sort((a, b) => b.churnProbability - a.churnProbability)
-  .slice(0, 5);
-
-const summaryCards = [
-  { title: "Total Customers", value: total },
-  { title: "At-Risk Customers", value: highRisk },
-  { title: "Predicted Churn", value: `${churnPercent.toFixed(1)}%` },
-  { title: "Retention Rate", value: `${(100 - churnPercent).toFixed(1)}%` },
-];
+const formatPercent = (value) =>
+  `${(Number(value || 0) * 100).toFixed(1)}%`;
 
 const cardClass =
-  "rounded-xl border border-gray-100 bg-white shadow-sm transition-colors dark:border-gray-800 dark:bg-gray-900";
+  "rounded-xl border border-gray-100 bg-white p-6 shadow-sm transition-colors dark:border-gray-800 dark:bg-gray-900";
 
-const titleClass = "text-lg font-semibold text-slate-800 dark:text-white";
-
-const navClass =
-  "flex items-center gap-3 rounded-lg p-3 text-gray-300 transition hover:bg-slate-800 hover:text-green-400";
-
-function Dashboard() {
+export default function Dashboard() {
   const navigate = useNavigate();
+
+  const [customers, setCustomers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const loadCustomers = async () => {
+    try {
+      setError("");
+      setLoading(true);
+
+      const data = await getAllCustomers();
+      setCustomers(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error("Dashboard loading error:", err);
+
+      setError(
+        err.response?.data?.message ||
+          err.response?.data?.detail ||
+          "Could not load customer data. Check your backend connection."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadCustomers();
+  }, []);
+
+  const stats = useMemo(() => {
+    const predicted = customers.filter(
+      (customer) => customer.inactivityProbability != null
+    );
+
+    const high = predicted.filter(
+      (customer) => customer.riskCategory === "HIGH"
+    );
+
+    const moderate = predicted.filter(
+      (customer) => customer.riskCategory === "MODERATE"
+    );
+
+    const low = predicted.filter(
+      (customer) => customer.riskCategory === "LOW"
+    );
+
+    const averageProbability = predicted.length
+      ? predicted.reduce(
+          (sum, customer) =>
+            sum + Number(customer.inactivityProbability),
+          0
+        ) / predicted.length
+      : 0;
+
+    return {
+      total: customers.length,
+      predicted: predicted.length,
+      high: high.length,
+      moderate: moderate.length,
+      low: low.length,
+      averageProbability,
+    };
+  }, [customers]);
+
+  const highRiskCustomers = useMemo(() => {
+    return customers
+      .filter((customer) => customer.riskCategory === "HIGH")
+      .sort(
+        (a, b) =>
+          Number(b.inactivityProbability || 0) -
+          Number(a.inactivityProbability || 0)
+      )
+      .slice(0, 5);
+  }, [customers]);
 
   const handleLogout = async () => {
     try {
-      await api.post("/auth/logout", {
-        refreshToken: localStorage.getItem("refreshToken"),
-      });
-    } catch (error) {
-      console.error("Backend logout failed:", error);
+      await logout();
+    } catch (err) {
+      console.error("Logout error:", err);
     } finally {
-      clearAuth();
       navigate("/", { replace: true });
     }
   };
 
+  const statCards = [
+    {
+      label: "Total customers",
+      value: stats.total,
+      description: "Registered customer records",
+      icon: Users,
+      color: "text-blue-600",
+      bg: "bg-blue-50 dark:bg-blue-950/40",
+    },
+    {
+      label: "Customers predicted",
+      value: stats.predicted,
+      description: "Customers with saved predictions",
+      icon: Activity,
+      color: "text-indigo-600",
+      bg: "bg-indigo-50 dark:bg-indigo-950/40",
+    },
+    {
+      label: "High inactivity risk",
+      value: stats.high,
+      description: "Customers requiring attention",
+      icon: AlertTriangle,
+      color: "text-red-600",
+      bg: "bg-red-50 dark:bg-red-950/40",
+    },
+    {
+      label: "Average probability",
+      value: formatPercent(stats.averageProbability),
+      description: "Across predicted customers",
+      icon: TrendingUp,
+      color: "text-purple-600",
+      bg: "bg-purple-50 dark:bg-purple-950/40",
+    },
+  ];
+
   return (
-    <div className="flex min-h-screen bg-gray-100 transition-colors dark:bg-gray-950">
-      <aside className="hidden w-64 shrink-0 bg-slate-900 p-6 text-white md:block">
-        <h1 className="mb-10 text-2xl font-bold text-green-400">
-          customerChurn
-        </h1>
-
-        <nav className="space-y-3">
-          <Link
-            to="/dashboard"
-            className="flex items-center gap-3 rounded-lg bg-green-600 p-3 text-white transition hover:bg-green-700"
-          >
-            <LayoutDashboard size={20} />
-            Dashboard
-          </Link>
-
-          <Link to="/customers" className={navClass}>
-            <Users size={20} />
-            Customers
-          </Link>
-
-          <Link to="/predictions" className={navClass}>
-            <TrendingUp size={20} />
-            Predictions
-          </Link>
-        </nav>
-
-        <div className="mt-16 space-y-3 border-t border-slate-700 pt-5">
-          <div className="flex items-center gap-3 p-3 text-gray-300">
-            <Settings size={20} />
-            Settings
-          </div>
-
-          <button
-            onClick={handleLogout}
-            className="flex w-full items-center gap-3 rounded-lg p-3 text-gray-300 transition hover:bg-red-600 hover:text-white"
-          >
-            <LogOut size={20} />
-            Logout
-          </button>
-        </div>
-      </aside>
-
-      <main className="min-w-0 flex-1 p-6 transition-colors md:p-10">
-        <div className="mb-8 flex items-start justify-between gap-4">
+    <div className="min-h-screen bg-gray-50 p-5 transition-colors dark:bg-gray-950 md:p-10">
+      <main className="mx-auto max-w-7xl">
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold text-slate-800 dark:text-white">
+            <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
               Dashboard
-            </h2>
-            <p className="mt-1 text-gray-500 dark:text-gray-400">
-              Showing sample data until the prediction model is connected.
+            </h1>
+
+            <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+              Overview of customer activity and inactivity risk.
             </p>
           </div>
-          <ThemeToggle />
-        </div>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          {summaryCards.map((item) => (
-            <div key={item.title} className={cardClass + " p-6"}>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                {item.title}
-              </p>
-              <h3 className="mt-3 text-3xl font-bold text-green-700 dark:text-green-400">
-                {item.value}
-              </h3>
-            </div>
-          ))}
-        </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <ThemeToggle />
 
-        <div className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <div className={cardClass + " p-6 lg:col-span-2"}>
-            <h3 className={titleClass}>Churn Rate Trend (%)</h3>
+            <Link
+              to="/customers"
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+            >
+              Customers
+            </Link>
 
-            <div className="mt-4 h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={monthlyChurn}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#9ca3af55" />
-                  <XAxis dataKey="month" stroke="#9ca3af" />
-                  <YAxis stroke="#9ca3af" />
-                  <Tooltip />
-                  <Line
-                    type="monotone"
-                    dataKey="rate"
-                    stroke="#16a34a"
-                    strokeWidth={3}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className={cardClass + " p-6"}>
-            <h3 className={titleClass}>Customers by Risk Level</h3>
-
-            <div className="mt-4 h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={riskCounts}
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius={50}
-                    outerRadius={80}
-                  >
-                    {riskCounts.map((item) => (
-                      <Cell key={item.name} fill={riskColors[item.name]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        </div>
-
-        <div className={cardClass + " mt-8 p-6"}>
-          <div className="mb-4 flex items-center justify-between">
-            <h3 className={titleClass}>Top At-Risk Customers</h3>
             <Link
               to="/predictions"
-              className="text-sm font-medium text-green-700 hover:underline dark:text-green-400"
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
             >
-              View all
+              Predictions
             </Link>
+
+            <button
+              onClick={handleLogout}
+              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700"
+            >
+              Logout
+            </button>
           </div>
-
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b border-gray-200 text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                <th className="p-3">Customer ID</th>
-                <th className="p-3">Churn Probability</th>
-                <th className="p-3">Risk Level</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {topAtRisk.map((p) => (
-                <tr
-                  key={p.clientId}
-                  className="border-b border-gray-100 text-gray-700 dark:border-gray-800 dark:text-gray-300"
-                >
-                  <td className="p-3">{p.clientId}</td>
-                  <td className="p-3 font-medium">
-                    {(p.churnProbability * 100).toFixed(1)}%
-                  </td>
-                  <td className="p-3">{p.riskLevel}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
+
+        {error && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
+            <span>{error}</span>
+
+            <button
+              onClick={loadCustomers}
+              className="font-semibold hover:underline"
+            >
+              Try again
+            </button>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="card py-16 text-center">
+            <RefreshCw
+              className="mx-auto mb-4 animate-spin text-blue-600"
+              size={28}
+            />
+            <p className="text-gray-500 dark:text-gray-400">
+              Loading dashboard...
+            </p>
+          </div>
+        ) : (
+          <>
+            <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+              {statCards.map((card) => {
+                const Icon = card.icon;
+
+                return (
+                  <div className={cardClass} key={card.label}>
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <p className="text-sm text-gray-500 dark:text-gray-400">
+                          {card.label}
+                        </p>
+
+                        <h2 className="mt-3 text-3xl font-bold text-gray-900 dark:text-white">
+                          {card.value}
+                        </h2>
+                      </div>
+
+                      <div className={`rounded-xl p-3 ${card.bg}`}>
+                        <Icon size={23} className={card.color} />
+                      </div>
+                    </div>
+
+                    <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">
+                      {card.description}
+                    </p>
+                  </div>
+                );
+              })}
+            </section>
+
+            <section className="mt-8 grid gap-5 lg:grid-cols-2">
+              <div className={cardClass}>
+                <h2 className="mb-6 text-lg font-semibold text-gray-900 dark:text-white">
+                  Risk distribution
+                </h2>
+
+                {stats.predicted === 0 ? (
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                    No saved predictions are available yet.
+                  </p>
+                ) : (
+                  <div className="space-y-6">
+                    {[
+                      ["High", stats.high, "bg-red-500"],
+                      ["Moderate", stats.moderate, "bg-amber-500"],
+                      ["Low", stats.low, "bg-green-500"],
+                    ].map(([label, count, color]) => (
+                      <div key={label}>
+                        <div className="mb-2 flex justify-between text-sm">
+                          <span className="text-gray-700 dark:text-gray-300">
+                            {label} risk
+                          </span>
+
+                          <span className="font-semibold text-gray-900 dark:text-white">
+                            {count}
+                          </span>
+                        </div>
+
+                        <div className="h-3 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+                          <div
+                            className={`h-full rounded-full ${color}`}
+                            style={{
+                              width: `${(count / stats.predicted) * 100}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className={cardClass}>
+                <h2 className="mb-6 text-lg font-semibold text-gray-900 dark:text-white">
+                  Prediction coverage
+                </h2>
+
+                <p className="text-4xl font-bold text-blue-600 dark:text-blue-400">
+                  {stats.total
+                    ? ((stats.predicted / stats.total) * 100).toFixed(1)
+                    : "0.0"}%
+                </p>
+
+                <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
+                  {stats.predicted} of {stats.total} customers have a saved
+                  prediction.
+                </p>
+
+                <div className="mt-5 h-3 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+                  <div
+                    className="h-full rounded-full bg-blue-600"
+                    style={{
+                      width: `${
+                        stats.total
+                          ? (stats.predicted / stats.total) * 100
+                          : 0
+                      }%`,
+                    }}
+                  />
+                </div>
+
+                <Link
+                  to="/predictions"
+                  className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                >
+                  Run or review predictions
+                  <ArrowRight size={16} />
+                </Link>
+              </div>
+            </section>
+
+            <section className={`${cardClass} mt-8`}>
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                    Highest inactivity-risk customers
+                  </h2>
+
+                  <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                    Top five customers with the highest saved risk probabilities.
+                  </p>
+                </div>
+
+                <Link
+                  to="/customers"
+                  className="text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                >
+                  View all customers
+                </Link>
+              </div>
+
+              {highRiskCustomers.length === 0 ? (
+                <p className="py-6 text-sm text-gray-500 dark:text-gray-400">
+                  No customers currently have a saved HIGH risk prediction.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-gray-200 text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                      <tr>
+                        <th className="px-3 py-3">Customer ID</th>
+                        <th className="px-3 py-3">Name</th>
+                        <th className="px-3 py-3">Risk</th>
+                        <th className="px-3 py-3">Probability</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {highRiskCustomers.map((customer) => (
+                        <tr
+                          key={customer.clientId}
+                          className="border-b last:border-0 dark:border-gray-800"
+                        >
+                          <td className="px-3 py-3 text-gray-700 dark:text-gray-300">
+                            {customer.clientId}
+                          </td>
+
+                          <td className="px-3 py-3 text-gray-700 dark:text-gray-300">
+                            {customer.displayName || "Unnamed customer"}
+                          </td>
+
+                          <td className="px-3 py-3">
+                            <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">
+                              HIGH
+                            </span>
+                          </td>
+
+                          <td className="px-3 py-3 font-semibold text-gray-900 dark:text-white">
+                            {formatPercent(customer.inactivityProbability)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </>
+        )}
       </main>
     </div>
   );
 }
-
-export default Dashboard;

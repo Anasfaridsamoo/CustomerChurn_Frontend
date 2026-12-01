@@ -1,41 +1,36 @@
+
 import { useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import api, { clearAuth } from "../services/api";
+import { login } from "../services/api";
 import ThemeToggle from "../components/ThemeToggle";
 
 const inputClass =
-  "w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-100 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:placeholder:text-gray-500 dark:focus:border-green-500 dark:focus:ring-green-900";
+  "w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:placeholder:text-gray-500 dark:focus:border-blue-500 dark:focus:ring-blue-900";
 
-const labelClass =
-  "mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300";
+export default function Login() {
+  const navigate = useNavigate();
 
-function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const navigate = useNavigate();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
     setError("");
-    clearAuth();
+    setLoading(true);
 
     try {
-      const { data } = await api.post("/auth/login", { email, password });
-
-      localStorage.setItem("token", data.jwtToken);
-      localStorage.setItem("refreshToken", data.refreshToken);
-      localStorage.setItem("userId", String(data.id));
+      await login({ email, password });
 
       navigate("/dashboard", { replace: true });
     } catch (err) {
+      console.error("Login error:", err);
+
       setError(
         err.response?.data?.message ||
+          err.response?.data?.error ||
           "Login failed. Check your email and password."
       );
     } finally {
@@ -44,72 +39,78 @@ function Login() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-gray-100 px-4 transition-colors dark:bg-gray-950">
+    <main className="relative flex min-h-screen items-center justify-center bg-gray-50 px-4 transition-colors dark:bg-gray-950">
       <div className="absolute right-5 top-5">
         <ThemeToggle />
       </div>
 
-      <div className="w-full max-w-md rounded-xl bg-white p-8 shadow-sm transition-colors dark:bg-gray-900 dark:shadow-xl dark:shadow-black/20">
+      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-8 shadow-lg dark:border-gray-800 dark:bg-gray-900">
         <div className="mb-8 text-center">
-          <h1 className="text-3xl font-bold text-green-700 dark:text-green-400">
+          <h1 className="text-3xl font-bold text-blue-600 dark:text-blue-400">
             customerChurn
           </h1>
+
           <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-            Sign in to your account
+            Transaction inactivity prediction system
           </p>
         </div>
 
+        <h2 className="mb-6 text-xl font-semibold text-gray-800 dark:text-white">
+          Sign in to your account
+        </h2>
+
+        {error && (
+          <div className="mb-5 rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
+            {error}
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
-            <label className={labelClass}>Email</label>
+            <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+              Email address
+            </label>
+
             <input
               type="email"
               required
+              autoComplete="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(event) => setEmail(event.target.value)}
               placeholder="Enter your email"
               className={inputClass}
             />
           </div>
 
           <div>
-            <label className={labelClass}>Password</label>
-            <div className="relative">
-              <input
-                type={showPassword ? "text" : "password"}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
-                className={inputClass + " pr-12"}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-green-600 dark:text-gray-400 dark:hover:text-green-400"
-              >
-                {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-              </button>
-            </div>
-          </div>
+            <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+              Password
+            </label>
 
-          {error && (
-            <p className="rounded-lg bg-red-50 p-3 text-sm text-red-600 dark:bg-red-950/40 dark:text-red-400">
-              {error}
-            </p>
-          )}
+            <input
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="Enter your password"
+              className={inputClass}
+            />
+          </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-green-600 py-3 font-medium text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {loading ? "Logging in..." : "Login"}
+            {loading ? "Signing in..." : "Sign in"}
           </button>
         </form>
+
+        <p className="mt-6 text-center text-xs text-gray-500 dark:text-gray-400">
+          customerChurn · Customer inactivity analytics
+        </p>
       </div>
-    </div>
+    </main>
   );
 }
-
-export default Login;
